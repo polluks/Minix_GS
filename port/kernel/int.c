@@ -8,7 +8,7 @@
  * Vector installation on stock GSSquared: the native IRQ/BRK vector fetch
  * (vp_read) returns ROM whenever IOLC shadowing is enabled, so the kernel
  * inhibits IOLC shadowing via the shadow register ($C035) bit 6 and points
- * $FFEE/$FFE6 at bank-0 RAM trampolines ($0900/$0908, jml images).  With
+ * $FFEE/$FFE6 at bank-0 RAM trampolines ($0900/$0904, jml images).  With
  * shadowing off, $C000-$CFFF in bank 0 reads as plain RAM in the emulator,
  * so all soft-switch I/O is done through the bank $E0 MegaII window (which
  * serves the same handlers); text-page writes still shadow to the VGC via
@@ -24,9 +24,9 @@ volatile unsigned short jiffies;    /* 60 Hz clock ticks */
 volatile unsigned char dbg_last;
 volatile unsigned short dbg_count;
 volatile unsigned short dbg_irq_sp;
-volatile unsigned char  dbg_irq_pb;    /* PB at IRQ entry (written by context.s) */
+volatile unsigned char  dbg_irq_pb;    /* PB at IRQ entry (context.s) */
 volatile unsigned short dbg_brk_sp;
-volatile unsigned char  dbg_brk_pb;    /* PB at BRK entry (written by context.s) */
+volatile unsigned char  dbg_brk_pb;    /* PB at BRK entry (context.s) */
 volatile unsigned short dbg_restart_sp;
 volatile unsigned short dbg_proc_ptr;
 volatile unsigned short dbg_go;
@@ -36,7 +36,6 @@ volatile unsigned short dbg_mul_a;
 volatile unsigned short dbg_st_r0;     /* self-test locals (written by kmain) */
 volatile unsigned short dbg_st_a;
 volatile unsigned short dbg_st_mark;   /* 0x1111 once self-test has run */
-
 
 void dbg_mark(unsigned char n)
 {
@@ -51,19 +50,23 @@ extern unsigned char tramp_brk[4];
 
 void timer_init(void)
 {
+    volatile unsigned char __far *tramp =
+        (volatile unsigned char __far *)(unsigned long)TRAMP_ADDR;
+    int i;
+
     /* Inhibit I/O+LC shadowing so the native vector fetch reads bank-0 RAM
      * instead of ROM (stock GSSquared vp_read).  Written via the bank $E0
      * MegaII window, which reaches the C0xx handler regardless. */
     *(volatile unsigned char __far *)0x00E0C035UL = 0x40;
 
-    /* The CPU keeps PBR when vector-fetching: native BRK at $00:FFE2,
-     * native IRQ at $00:FFEA — 16-bit offset, CPU jumps to (PBR):offset.
-     * With PBR=$02 all kernel code lives in bank $02, so the JML
-     * trampolines (already linked into the kernel binary) are reached
-     * directly — no bank-0 copy needed.
-     * NOTE: earlier code wrote to $FFE4/$FFEE — WRONG ($FFE4 = ABORT). */
-    *(volatile unsigned short __far *)0x00FFEAUL = (unsigned short)&tramp_irq;
-    *(volatile unsigned short __far *)0x00FFE2UL = (unsigned short)&tramp_brk;
+    /* Native IRQ/BRK set PBR to $00 and load a 16-bit vector, so the
+     * handler entry must be in bank 0: copy the two JML images there. */
+    for (i = 0; i < 4; i++) {
+        tramp[i] = tramp_irq[i];
+        tramp[4 + i] = tramp_brk[i];
+    }
+    *(volatile unsigned short __far *)0x00FFEEUL = TRAMP_ADDR;
+    *(volatile unsigned short __far *)0x00FFE6UL = TRAMP_ADDR + 4;
 
     /* INTEN: enable the VBL source.  Bank $E0 because bank-0 $C0xx is RAM
      * now that IOLC shadowing is off. */

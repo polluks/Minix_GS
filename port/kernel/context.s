@@ -154,10 +154,11 @@ _int_irq:
     plb
     a16
     rep #$20
-    sep #$20                ; M=1 (8-bit) to read 1-byte PB
-    lda 12,s                ; PB from CPU push (offset 9 prolog + 3 CPU frame)
+    sep #$20
+    lda 13,s                ; debug: PB pushed by the CPU
     sta _dbg_irq_pb
-    rep #$20                ; M=0 (16-bit)
+    rep #$20
+    zp_push                 ; compiler scratch regs belong to the process
     ldx _proc_ptr
     tsc
     sta !0,x                ; proc_ptr->p_sp = SP (points at saved DB, frame base)
@@ -189,10 +190,11 @@ _int_brk:
     plb
     a16
     rep #$20
-    sep #$20                ; M=1 (8-bit) to read 1-byte PB
-    lda 12,s                ; PB from CPU push (offset 9 prolog + 3 CPU frame)
+    sep #$20
+    lda 13,s                ; debug: PB pushed by the CPU
     sta _dbg_brk_pb
-    rep #$20                ; M=0 (16-bit)
+    rep #$20
+    zp_push                 ; compiler scratch regs belong to the process
     ldx _proc_ptr
     tsc
     sta !0,x
@@ -218,6 +220,8 @@ _restart:
     plb
     a16
     rep #$20
+    lda #10                 ; debug mark: restart entry
+    jsl >_dbg_mark
     lda _cur_proc
     cmp #$FC19              ; IDLE = -999
     beq _idle
@@ -225,78 +229,17 @@ _restart:
     stx _dbg_proc_ptr
     lda !0,x                ; p_sp
     sta _dbg_restart_sp
-    lda >$000E20            ; capture only the FIRST time
-    cmp #$AA
-    beq cap_done
-    ldy _dbg_restart_sp     ; Y = frame base (bank 0, under $8000)
-    ldx #0                  ; capture the 13-byte frame to bank-0 $0E00
-    phb
-    sep #$20                ; push a single 0 byte so the pop below
-    a8                      ; vasm: A is now 8-bit (sep is NOT width-tracked)
-    lda #0                  ; pairs with the phb 1-for-1
-    pha
-    plb                     ; DB = 0 so near-abs,Y reads bank 0
-cap_loop:
-    lda $0000,y
-    sta >$000E00,x
-    iny
-    inx
-    cpx #13
-    bne cap_loop
-    plb                     ; DB = 2 again (pops the phb byte)
-    a16
-    rep #$20
-    lda #$AA
-    sta >$000E20
-cap_done:
-    ; Load frame base from kernel var (DBR=2 here, so near reads hit bank 2).
-    ldy _dbg_restart_sp     ; Y = frame base
-    ; Save frame base to bank-0 $0E24 via long indexed store ($9F, works).
-    ldx #$0024
-    tya
-    sta >$0E00,X
-    ; Switch SP to the process stack (frame lives on bank-0 process stack).
-    tya
-    tcs                     ; SP = frame base (process stack, bank 0)
-    ; Pop prolog registers from the PROCESS stack.
-    rep #$20
-    a16
-    plb                     ; pop DB from prolog
+    lda _dbg_restart_sp     ; process's own stack pointer
+    tcs                     ; switch to it
+    lda #11                 ; debug mark: after tcs
+    jsl >_dbg_mark
+    zp_pull
+    plb                     ; undo prolog: phb phd phy phx pha
     pld
     ply
     plx
     pla
-    ; SP = frame_base + 9.  Advance past 4-byte CPU frame (P, PC, PB).
-    tsc
-    clc
-    adc #4
-    tcs                     ; SP = frame_base + 13
-    ; Switch DB=0 for frame reads on the process stack (bank 0).
-    sep #$20
-    a8
-    lda #0
-    pha
-    plb                     ; DB = 0, SP unchanged (push/pop net zero)
-    ; Reload frame base from bank-0 save ($0E24).
-    ldy $0E24               ; Y = frame base (DB=0, reads bank 0)
-    ; -- Build RTL frame directly from process stack (no stash) --
-    ; DB=0 so indexed reads reach bank 0.  Y = frame base.
-    ; Push PB, PCH, PCL, P so that after PLP pops P, RTL reads
-    ; [PCL][PCH][PB] at SP, SP+1, SP+2.
-    lda 12,y                ; DB=0: read PB from frame+12
-    pha                     ; push PB (highest addr of RTL frame)
-    lda 11,y                ; DB=0: read PCH from frame+11
-    pha                     ; push PCH
-    lda 10,y                ; DB=0: read PCL from frame+10
-    pha                     ; push PCL (lowest addr of RTL frame)
-    lda 9,y                 ; DB=0: read P from frame+9
-    pha                     ; push P (top of stack = PLP source)
-    ; Stack (high→low): [P][PB][PCH][PCL]
-    ; PLP pops P, SP += 1 → SP points at [PCL][PCH][PB] = RTL frame.
-    rep #$20
-    a16
-    plp                     ; restore flags (pops P)
-    rtl                     ; pops PCL, PCH, PB → jumps to PB:PC
+    rti                     ; pops P(1), PC(2), PB(1)
 
 _idle:
     cli
