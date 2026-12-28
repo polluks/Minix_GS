@@ -20,6 +20,7 @@ int recv(int src, int mptr)
 {
     sys_src = src;
     sys_mptr = mptr;
+    dbg_mark(50);           /* debug: recv() about to asm_recv */
     return asm_recv();
 }
 

@@ -82,7 +82,9 @@ void brk_dispatch(void)
     int func, src, mptr, n = 0;
     unsigned char lo, hi;
 
-    /* Frame (low->high): [DB][D(2)][Y(2)][X(2)][A(2)][P][PC(2)][PB]. */
+    /* Frame: [zp(72)][DB][D(2)][Y(2)][X(2)][A(2)][P][PC(2)][PB].
+     * p_sp is S after the last push, i.e. one BELOW the first frame byte. */
+    fp += 1 + ZP_SAVE;              /* fp[0] = saved DB */
     lo = fp[7]; hi = fp[8];
     func = lo | (hi << 8);          /* A: SEND or RECEIVE */
     lo = fp[5]; hi = fp[6];
@@ -272,7 +274,7 @@ static void cp_mess_from(int caller, message *src, message *dst)
     int i;
 
     d[0] = caller;
-    for (i = 1; i < 8; i++)
+    for (i = 1; i < (int)(sizeof(message) / sizeof(int)); i++)
         d[i] = s[i];
 }
 
@@ -281,24 +283,21 @@ static void cp_mess_from(int caller, message *src, message *dst)
  *===========================================================================*/
 void create_task(struct proc *rp, int tasknr, unsigned int entry, int stack_top)
 {
-    vu8 __far *f = (vu8 __far *)(unsigned long)(stack_top - 13);
+    vu8 __far *f = (vu8 __far *)(unsigned long)(stack_top - FRAME_SIZE + 1);
     int i;
 
-    /* Build the 13-byte initial frame at stack_top-13 (bank 0):
-     *   [DB(1)][DP(2)][Y(2)][X(2)][A(2)][P(1)][PC(2)][PB(1)]
-     * Native 65816 IRQ/BRK pushes PB, PC, P (in that order); the interrupt
-     * prolog pushes A/X/Y/DP/DB.  P=0: M=0 X=0 I=0 (native 16-bit,
-     * interrupts enabled on RTI).
+    /* Initial frame, ending at stack_top (bank 0):
+     *   [zp(72)][DB(1)][DP(2)][Y(2)][X(2)][A(2)][P(1)][PC(2)][PB(1)]
+     * P=0: M=0 X=0 I=0 (native 16-bit, interrupts enabled on RTI).
      */
-    f[0] = 2;                       /* DB = $02 */
-    for (i = 1; i < 9; i++)
-        f[i] = 0;                   /* D, Y, X, A = 0 */
-    f[9] = 0x00;                    /* P */
-    f[10] = entry & 0xFF;
-    f[11] = (entry >> 8) & 0xFF;
-    f[12] = 2;                      /* PB = $02 */
+    for (i = 0; i < FRAME_SIZE; i++)
+        f[i] = 0;                   /* zp, D, Y, X, A, P = 0 */
+    f[ZP_SAVE] = 2;                 /* DB = $02 */
+    f[ZP_SAVE + 10] = entry & 0xFF;
+    f[ZP_SAVE + 11] = (entry >> 8) & 0xFF;
+    f[ZP_SAVE + 12] = 2;            /* PB = $02 */
 
-    rp->p_sp = stack_top - 13;
+    rp->p_sp = stack_top - FRAME_SIZE;  /* S: one below the frame */
     rp->p_flags = 0;                /* clear P_SLOT_FREE */
     rp->p_pid = tasknr;
     rp->p_nextready = NIL_PROC;

@@ -16,13 +16,17 @@
  */
 #include "int.h"
 
+#define TRAMP_ADDR 0x0900   /* bank 0; boot block is finished by now */
+
 volatile unsigned short jiffies;    /* 60 Hz clock ticks */
 
 /* Debug markers written by dbg_mark() (see int.h). */
 volatile unsigned char dbg_last;
 volatile unsigned short dbg_count;
 volatile unsigned short dbg_irq_sp;
+volatile unsigned char  dbg_irq_pb;    /* PB at IRQ entry (written by context.s) */
 volatile unsigned short dbg_brk_sp;
+volatile unsigned char  dbg_brk_pb;    /* PB at BRK entry (written by context.s) */
 volatile unsigned short dbg_restart_sp;
 volatile unsigned short dbg_proc_ptr;
 volatile unsigned short dbg_go;
@@ -32,6 +36,7 @@ volatile unsigned short dbg_mul_a;
 volatile unsigned short dbg_st_r0;     /* self-test locals (written by kmain) */
 volatile unsigned short dbg_st_a;
 volatile unsigned short dbg_st_mark;   /* 0x1111 once self-test has run */
+
 
 void dbg_mark(unsigned char n)
 {
@@ -51,13 +56,14 @@ void timer_init(void)
      * MegaII window, which reaches the C0xx handler regardless. */
     *(volatile unsigned char __far *)0x00E0C035UL = 0x40;
 
-    /* The CPU keeps PBR when vector-fetching: IRQ at $00:FFEE yields a
-     * 16-bit offset, the CPU jumps to (PBR):offset.  With PBR=$02 all
-     * kernel code lives in bank $02, so the JML trampolines (already
-     * linked into the kernel binary) are reached directly -- no bank-0
-     * copy needed. */
-    *(volatile unsigned short __far *)0x00FFEEUL = (unsigned short)&tramp_irq;
-    *(volatile unsigned short __far *)0x00FFE6UL = (unsigned short)&tramp_brk;
+    /* The CPU keeps PBR when vector-fetching: native BRK at $00:FFE2,
+     * native IRQ at $00:FFEA — 16-bit offset, CPU jumps to (PBR):offset.
+     * With PBR=$02 all kernel code lives in bank $02, so the JML
+     * trampolines (already linked into the kernel binary) are reached
+     * directly — no bank-0 copy needed.
+     * NOTE: earlier code wrote to $FFE4/$FFEE — WRONG ($FFE4 = ABORT). */
+    *(volatile unsigned short __far *)0x00FFEAUL = (unsigned short)&tramp_irq;
+    *(volatile unsigned short __far *)0x00FFE2UL = (unsigned short)&tramp_brk;
 
     /* INTEN: enable the VBL source.  Bank $E0 because bank-0 $C0xx is RAM
      * now that IOLC shadowing is off. */

@@ -1,4 +1,4 @@
-VBCC := /Users/sah/6502/vbcc65816-mac
+VBCC ?= /Users/sah/6502/vbcc65816-mac
 CC   := $(VBCC)/bin/vbcc65816
 AS   := /Users/sah/6502/vasm-2.0f/vasm/vasm6502_oldstyle
 LD   := /Users/sah/6502/vlink-src/vlink/vlink
@@ -15,7 +15,12 @@ OBJS  := $(BUILD)/startup.o $(BUILD)/main.o $(BUILD)/console.o $(BUILD)/int.o \
 
 all: $(BUILD)/minixgs.po
 
-$(BUILD)/%.s: kernel/%.c
+$(BUILD):
+	mkdir -p $@
+
+$(OBJS) $(BUILD)/bootblock.bin: | $(BUILD)
+
+$(BUILD)/%.s: kernel/%.c $(wildcard kernel/*.h) | $(BUILD)
 	$(CC) $(CFLAGS) -Ikernel $< -o=$@
 
 $(BUILD)/%.o: kernel/%.s
@@ -33,6 +38,9 @@ $(BUILD)/kernel.raw: $(OBJS)
 $(BUILD)/minixgs.po: $(BUILD)/bootblock.bin $(BUILD)/kernel.raw
 	python3 tools/mkdisk.py $^ $@
 
+check: $(BUILD)/minixgs.po
+	python3 tools/gs2regs.py $(BUILD)/minixgs.po
+
 dist: $(BUILD)/minixgs.po
 	@mkdir -p $(DIST)
 	cp $(BUILD)/minixgs.po $(DIST)/minixgs.po
@@ -44,4 +52,4 @@ clean:
 distclean: clean
 	rm -rf $(DIST)
 
-.PHONY: all clean dist distclean
+.PHONY: all check clean dist distclean

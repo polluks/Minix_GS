@@ -23,6 +23,8 @@ extern volatile unsigned short dbg_st_r0;     /* self-test locals (written by km
 extern volatile unsigned short dbg_st_a;
 extern volatile unsigned short dbg_st_mark;   /* 0x1111 once self-test has run */
 
+/* Manual RTI bypass (context.s reads, int.c owns storage) */
+
 void dbg_mark(unsigned char n);
 
 #endif

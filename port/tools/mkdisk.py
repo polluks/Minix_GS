@@ -28,7 +28,7 @@ def build(boot_path, kernel_path, out_path):
     nblocks = (len(kernel) + 511) // 512
     if nblocks == 0:
         sys.exit('kernel image is empty')
-    if nblocks > 128:  # bank $02 is 64 KB
+    if nblocks > 90:   # bank-0 staging $0C00 must end below I/O at $C000
         sys.exit('kernel too large: %d bytes (%d blocks)' % (len(kernel), nblocks))
 
     idx = boot.find(SIGNATURE)

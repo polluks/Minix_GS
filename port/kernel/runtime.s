@@ -37,15 +37,15 @@ rt_mul_loop:
     bcc rt_mul_shft
     clc
     lda r0
-    adc 0,s
-    sta 0,s
+    adc 1,s                 ; accumulator: S+1 (S+0 is the free slot)
+    sta 1,s
 rt_mul_shft:
     lda r0
     asl a
     sta r0
     dex
     bne rt_mul_loop
-    lda 0,s
+    lda 1,s
     sta _dbg_mul_a
     ply
     rtl

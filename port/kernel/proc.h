@@ -45,7 +45,7 @@
 #define E_BAD_SRC    5
 #define E_NO_PERM    9
 
-/* Message (mirrors MINIX h/type.h; 8 words = 16 bytes). */
+/* Message (mirrors MINIX h/type.h; 7 words = 14 bytes). */
 typedef struct message {
     int m_source;          /* sender's process number */
     int m_type;            /* request/function code */
@@ -84,6 +84,10 @@ struct proc {
  * under `sta [r0]` and GSSquared drops the write (bank $FF is LC/ROM).
  * Keeping every bank-0 stack under $8000 keeps the bank byte 0.
  */
+/* Saved frame: 72 bytes zpage + DB,D,Y,X,A,P,PC,PB (13 bytes). */
+#define ZP_SAVE      72    /* r0-r31 + btmp0-3 */
+#define FRAME_SIZE   (ZP_SAVE + 13)
+
 #define TASK_A_TOP   0x67FE
 #define TASK_B_TOP   0x6BFE
 #define CLOCK_TOP    0x6FFE
