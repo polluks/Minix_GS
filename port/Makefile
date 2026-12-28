@@ -3,7 +3,12 @@ CC   := $(VBCC)/bin/vbcc65816
 AS   := /Users/sah/6502/vasm-2.0f/vasm/vasm6502_oldstyle
 LD   := /Users/sah/6502/vlink-src/vlink/vlink
 
-CFLAGS  := -iigs -const-in-data -unsigned-char -mask-opt -O=0
+# vbcc65816 V0.2 workarounds -- do not relax while the compiler is unpatched:
+#   -O=2  loses register parameters (optimizer without register allocation)
+#   -sc   emits jsl calls to functions that end with rts
+# So -O* and -sc are stripped even from "make CFLAGS=..."; -O=0 always applies.
+override CFLAGS := -iigs -const-in-data -unsigned-char -mask-opt \
+                   $(filter-out -O% -sc,$(CFLAGS)) -O=0
 AFLAGS  := -816 -Fvobj -vobj3 -quiet -nowarn=62 -opt-branch -ldots
 
 BUILD := build
@@ -20,7 +25,7 @@ $(BUILD):
 
 $(OBJS) $(BUILD)/bootblock.bin: | $(BUILD)
 
-$(BUILD)/%.s: kernel/%.c $(wildcard kernel/*.h) | $(BUILD)
+$(BUILD)/%.s: kernel/%.c $(wildcard kernel/*.h) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -Ikernel $< -o=$@
 
 $(BUILD)/%.o: kernel/%.s
