@@ -1,4 +1,4 @@
-# Minix GS — Minix on the Apple IIgs
+	# Minix GS — Minix on the Apple IIgs
 
 Port of [Minix 1.2](https://en.wikipedia.org/wiki/MINIX) (the classic 8088
 microkernel UNIX) to the **Apple IIgs** (65816, 2.8 MHz, up to 8 MB RAM),
@@ -233,6 +233,7 @@ revalidated on the stock emulator (see AGENTS.md).
 ## References
 
 - Minix 1.2 source: `old-minix-1.2/` (1987 Prentice-Hall book edition)
+- /usr/src/commands: http://download.minix3.org/previous-versions/Intel-1.2/floppy_disk02 http://download.minix3.org/previous-versions/Intel-1.2/floppy_disk03
 - vbcc 65816: <http://www.compilers.de/vbcc.html>
 - vasm/vlink: <http://sun.hasenbraten.de/~frank/projects/>
 - 65816 Minix discussion: <https://6502.org/forum/viewtopic.php?t=6536>
